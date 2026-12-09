@@ -104,17 +104,34 @@ class Fork:
         self.rpc = rpc
         self.http = httpx.AsyncClient(timeout=30)
 
-    async def call(self, method: str, params: list[Any]) -> Any:
-        r = await self.http.post(self.rpc, json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})
-        r.raise_for_status()
-        body = r.json()
-        if 'error' in body:
-            raise RuntimeError(f'{method}: {body["error"]}')
-        return body['result']
+        self.token_accounts: dict[str, list[str]] = {}
+
+    async def call(self, method: str, params: list[Any], tries: int = 4) -> Any:
+        # Surfpool may forward a read to mainnet and fail on a network hiccup; reads are retried, nothing is ever sent
+        for attempt in range(tries):
+            try:
+                r = await self.http.post(self.rpc, json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})
+                r.raise_for_status()
+                body = r.json()
+                if 'error' not in body:
+                    return body['result']
+                err: Exception = RuntimeError(f'{method}: {body["error"]}')
+            except httpx.HTTPError as e:
+                err = e
+            if attempt + 1 < tries:
+                await asyncio.sleep(1 + 2 * attempt)
+        raise err
 
     async def usdc(self, owner: str) -> float:
-        res = await self.call('getTokenAccountsByOwner', [owner, {'mint': USDC_MINT}, {'encoding': 'jsonParsed', 'commitment': 'confirmed'}])
-        return sum(float(a['account']['data']['parsed']['info']['tokenAmount']['uiAmountString']) for a in res['value'])
+        # Find the owner's USDC token accounts once, then read their balances directly (served by the fork itself)
+        if owner not in self.token_accounts:
+            res = await self.call('getTokenAccountsByOwner', [owner, {'mint': USDC_MINT}, {'encoding': 'jsonParsed', 'commitment': 'confirmed'}])
+            self.token_accounts[owner] = [a['pubkey'] for a in res['value']]
+        total = 0.0
+        for account in self.token_accounts[owner]:
+            res = await self.call('getTokenAccountBalance', [account, {'commitment': 'confirmed'}])
+            total += float(res['value']['uiAmountString'])
+        return total
 
     async def account_exists(self, address: str) -> bool:
         res = await self.call('getAccountInfo', [address, {'encoding': 'base64', 'commitment': 'confirmed'}])
