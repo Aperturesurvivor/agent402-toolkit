@@ -1,0 +1,12 @@
+[project]
+name = "pydantic-ai-bond-agent"
+version = "0.1.0"
+description = "A PydanticAI agent buys an Agent402 Bond v2 job over MCP on a local Surfpool fork and claims the seller bond when nothing arrives"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic-ai-slim[openai,mcp]==2.79.0",
+    "httpx==0.28.1",
+]
+
+[tool.uv]
+package = false
