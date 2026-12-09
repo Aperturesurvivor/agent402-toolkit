@@ -51,8 +51,8 @@ class SceneReport(BaseModel):
     """What the agent reports at the end of a scene."""
 
     deal: str = Field(description='The Bond v2 deal address returned by bond_v2_start.')
-    usdc_before: float = Field(description='Buyer USDC balance from wallet_status before opening the deal, in USDC.')
-    usdc_after: float = Field(description='Buyer USDC balance from wallet_status after the last step, in USDC.')
+    usdc_before: float = Field(description='Buyer USDC from your FIRST wallet_status call in this task, made before bond_v2_start (not a later call).')
+    usdc_after: float = Field(description='Buyer USDC from your LAST wallet_status call, made after the last bond_v2_settle.')
     delivered: bool = Field(description='True only if bond_v2_result returned "verified".')
     accepted: bool = Field(description='True only if bond_v2_accept returned "accepted".')
     summary: str = Field(description='One or two sentences: what happened and where the money went.')
@@ -62,6 +62,7 @@ INSTRUCTIONS = """\
 You are a buyer agent with a Solana USDC wallet. You buy jobs from sellers through Agent402 Bond v2 tools.
 Rules:
 - Read your balances with wallet_status (balances.USDC). Report numbers exactly as the tools return them.
+- The balance "before" is the one you read before bond_v2_start; the balance "after" is the one you read after the last bond_v2_settle.
 - Use only the seller URL and job input you are given. Open at most one deal per task.
 - Pay the seller (bond_v2_accept) only for work that bond_v2_result returned as "verified".
 - If the seller did not deliver, do not accept. bond_v2_settle returns your deposit and the seller's bond to you
