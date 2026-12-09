@@ -28,7 +28,7 @@ when `--serve` stops. This example never opens the key file: the buyer address c
 
 ## Run
 
-Use three terminals, all from the repository root.
+Use four terminals. Run the first three from the repository root.
 
 1. Start the fork and leave it running:
 
@@ -45,7 +45,14 @@ Use three terminals, all from the repository root.
    npx tsx packages/pay-mcp/examples/bond-v2-demo/demo.ts --serve
    ```
 
-3. Run the agent (Ollama must be running: `ollama serve`, or the Ollama app):
+3. Start Ollama with a 16k context. The default 4096 is too small: Ollama would silently drop the start of the
+   conversation, and the harness refuses to run with it. If the Ollama app is running, quit it first.
+
+   ```
+   OLLAMA_CONTEXT_LENGTH=16384 ollama serve
+   ```
+
+4. Run the agent (a fourth terminal):
 
    ```
    cd examples/pydantic-ai-bond-agent

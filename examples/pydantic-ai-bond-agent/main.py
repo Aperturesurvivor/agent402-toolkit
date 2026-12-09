@@ -121,6 +121,28 @@ class Fork:
         return res['value'] is not None
 
 
+MIN_CONTEXT = 12_288  # the tool schemas plus a few wallet_status results need more than Ollama's 4096 default
+
+
+async def check_ollama_context(base_url: str, model_name: str) -> None:
+    """On Ollama, refuse to run with a small context window: Ollama silently drops the start of the conversation."""
+    root = base_url.rstrip('/').removesuffix('/v1')
+    async with httpx.AsyncClient(timeout=300) as http:
+        try:
+            if (await http.get(f'{root}/api/version')).status_code != 200:
+                return  # not Ollama
+        except httpx.HTTPError:
+            return
+        await http.post(f'{base_url.rstrip("/")}/chat/completions', json={  # load the model the same way the agent will
+            'model': model_name, 'max_tokens': 1, 'reasoning_effort': 'none', 'messages': [{'role': 'user', 'content': 'hi'}]})
+        loaded = [m for m in (await http.get(f'{root}/api/ps')).json().get('models', []) if m.get('name') == model_name]
+    ctx = loaded[0].get('context_length') if loaded else None
+    print(f'ollama context window for {model_name}: {ctx}', flush=True)
+    if ctx is not None and ctx < MIN_CONTEXT:
+        sys.exit(f'Ollama runs {model_name} with a {ctx}-token context; it would cut the start of the conversation. '
+                 f'Restart it with OLLAMA_CONTEXT_LENGTH=16384 ollama serve (see README).')
+
+
 # ---------------------------------------------------------------- tool-call log and guards
 
 @dataclass
@@ -321,6 +343,7 @@ async def main() -> int:
     model_name = os.environ.get('MODEL', DEFAULT_MODEL)
     model = OpenAIChatModel(model_name, provider=OpenAIProvider(base_url=base_url, api_key=os.environ.get('OPENAI_API_KEY', 'ollama')))
     print(f'config {cfg_path}\nseller {seller} | rpc {fork.rpc} | model {model_name} at {base_url}', flush=True)
+    await check_ollama_context(base_url, model_name)
 
     current: dict[str, Scene] = {}
     transport = StdioTransport(command=server['command'], args=server['args'], env={**os.environ, **env})
